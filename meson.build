@@ -1,10 +1,12 @@
 project('_spams_wrap',
         'cpp',
-        version: '2.6.14',
-        meson_version: '>= 1.2.3',
+        version: '2.7.0',     # the package version (pyproject.toml reads it from here)
+        meson_version: '>= 1.3.0',
         default_options : [
                             'warning_level=1',
-                            'buildtype=release'
+                            'buildtype=release',
+                            'b_ndebug=if-release',
+                            'cpp_std=c++17',
                           ])
 
 cpp_compiler = meson.get_compiler('cpp')
@@ -13,17 +15,19 @@ cpp_compiler = meson.get_compiler('cpp')
 m_dep = cpp_compiler.find_library('m', required : false)
 dl_dep = cpp_compiler.find_library('dl', required : false)
 
-extra_args = ['-fPIC',
-              '-DNDEBUG']
-
 python_sources = [
     'spams/__init__.py',
     'spams/spams.py',
+    'spams/py.typed',
 ]
 
+# _spams_wrap.pyi: type stubs of the compiled module, regenerate after changing
+# the bindings with: python -m nanobind.stubgen -m spams_wrap._spams_wrap -o spams_wrap/_spams_wrap.pyi, then
+# replace "-> object" by "-> Any" (and import Any): the results are tuples typed in spams.py
 python_wrap_sources = [
     'spams_wrap/__init__.py',
-    'spams_wrap/spams_wrap.py',
+    'spams_wrap/_spams_wrap.pyi',
+    'spams_wrap/py.typed',
 ]
 
 test_sources = [
@@ -31,6 +35,7 @@ test_sources = [
   'test/test_dictLearn.py',
   'test/test_linalg.py',
   'test/test_prox.py',
+  'test/test_regressions.py',
   'test/boat.png',
   'test/lena.png',
 ]
@@ -46,12 +51,44 @@ spams_include = [
 py = import('python').find_installation(pure: false)
 py_dep = py.dependency()
 
-incdir_numpy = run_command(py,
-  ['-c', 'import os; os.chdir(".."); import numpy; print(numpy.get_include())'],
+# Build for the stable ABI: one abi3 wheel for every Python >= 3.12. Disable
+# with -Dpython.allow_limited_api=false (e.g. for free-threaded Python, which
+# has no abi3).
+limited_api = get_option('python.allow_limited_api')
+limited_api_args = limited_api ? ['-DPy_LIMITED_API=0x030C0000'] : []
+
+# nanobind is header-only plus one source file (nb_combined.cpp), taken from
+# the nanobind Python package installed in the build environment.
+nanobind_dir = run_command(py,
+  ['-c', 'import os, nanobind; print(os.path.dirname(nanobind.__file__))'],
   check : true
 ).stdout().strip()
 
-np_dep = declare_dependency(include_directories: incdir_numpy)
+nanobind_inc = include_directories(
+  nanobind_dir / 'include',
+  nanobind_dir / 'ext' / 'robin_map' / 'include',
+  is_system : true,
+)
+
+# Only the Python headers: the extension module links to Python itself (to
+# python3.dll on Windows for the stable ABI, not python3XY.dll).
+py_headers = py_dep.partial_dependency(compile_args : true, includes : true)
+
+nanobind_lib = static_library('nanobind',
+  nanobind_dir / 'src' / 'nb_combined.cpp',
+  include_directories : nanobind_inc,
+  dependencies : py_headers,
+  cpp_args : limited_api_args + cpp_compiler.get_supported_arguments(
+    '-fno-strict-aliasing', '-ffunction-sections', '-fdata-sections'),
+  override_options : ['warning_level=0'],
+  gnu_symbol_visibility : 'hidden',
+  pic : true,
+)
+
+nanobind_dep = declare_dependency(
+  include_directories : nanobind_inc,
+  link_with : nanobind_lib,
+)
 
 openmp = dependency('openmp')
 blas = dependency('blas', required: false)
@@ -78,19 +115,21 @@ endif
 
 py.extension_module('_spams_wrap',
                      [
-                      'spams_wrap/spams_wrap.cpp'
+                      'spams_wrap/bindings.cpp'
                      ],
                      include_directories: spams_include,
                      dependencies : [
-                     py_dep,
-                     np_dep,
+                     nanobind_dep,
                      m_dep,
                      dl_dep,
                      openmp,
                      blas,
                      lapack,
                      ],
-                     c_args: extra_args,
+                     cpp_args : cpp_compiler.get_supported_arguments('/bigobj'),
+                     link_args : cpp_compiler.get_supported_link_arguments('-Wl,--gc-sections'),
+                     gnu_symbol_visibility : 'hidden',
+                     limited_api : limited_api ? '3.12' : '',
                      install : true,
                      subdir: 'spams_wrap')
 
