@@ -47,6 +47,21 @@ jobs:
         shell: bash
         run: pipx run abi3audit --strict --report --assume-minimum-abi3 3.12 ./wheelhouse/*.whl
 
+      # SPAMS and OpenBLAS must share one OpenMP runtime (see pyproject.toml)
+      - name: Check the OpenMP runtimes bundled in the wheel
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          python - ./wheelhouse/*.whl <<'EOF'
+          import sys, zipfile
+          for whl in sys.argv[1:]:
+              dlls = [n.rsplit("/", 1)[-1].lower() for n in zipfile.ZipFile(whl).namelist()
+                      if n.lower().endswith(".dll")]
+              print(whl, dlls)
+              omp = [d for d in dlls if d.startswith(("libomp", "vcomp", "libgomp", "libiomp"))]
+              assert len(omp) == 1 and omp[0].startswith("libomp"), f"expected one libomp DLL, got {omp}"
+          EOF
+
       - uses: actions/setup-python@v7
         name: Install Python
         with:

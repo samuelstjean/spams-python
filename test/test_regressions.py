@@ -30,8 +30,11 @@ def data(myfloat, m=16, n=40, k=8, seed=0):
 
 
 def run_isolated(code, timeout=60):
-    """Runs code in a fresh interpreter; returns the CompletedProcess."""
-    return subprocess.run([sys.executable, "-c", "import numpy as np, spams\n" + code],
+    """Runs code in a fresh interpreter; returns the CompletedProcess.
+
+    -P keeps the working directory off sys.path: run from the repository root,
+    the source tree would otherwise shadow the installed package."""
+    return subprocess.run([sys.executable, "-P", "-c","import numpy as np, spams\n" + code],
                           capture_output=True, text=True, errors="replace", timeout=timeout)
 
 
@@ -310,6 +313,33 @@ print(Z.dtype, alpha.dtype, np.isfinite(Z).all())
 """, timeout=60)
     assert p.returncode == 0, p.stderr[-300:]
     assert p.stdout.split()[-3:] == ["float32", "float32", "True"]
+
+
+def test_multithreaded_blas_calls():
+    """SPAMS calls BLAS from its OpenMP threads. An OpenBLAS with another
+    threading layer (pthreads, or another OpenMP runtime, as on Windows with
+    MSVC's vcomp) can oversubscribe, hang or corrupt memory there. Results
+    with 4 threads must match the single-threaded ones, run after run."""
+    p = run_isolated("""
+rng = np.random.default_rng(0)
+unit = lambda a: np.asfortranarray(a / np.linalg.norm(a, axis=0))
+X, D = unit(rng.normal(size=(256, 2000))), unit(rng.normal(size=(256, 512)))
+Y, W0 = np.asfortranarray(rng.normal(size=(256, 64))), np.zeros((512, 64), order="F")
+cases = {
+    "lasso": lambda t: spams.lasso(X, D, lambda1=0.1, numThreads=t).toarray(),
+    "omp": lambda t: spams.omp(X, D, L=20, numThreads=t).toarray(),
+    "fistaFlat": lambda t: spams.fistaFlat(Y, D, W0, lambda1=0.05, regul="l1",
+                                           loss="square", max_it=50, numThreads=t),
+}
+worst = 0.0
+for name, f in cases.items():
+    ref = f(1)
+    for _ in range(10):
+        worst = max(worst, np.abs(f(4) - ref).max() / np.abs(ref).max())
+print("worst", worst)
+""", timeout=300)
+    assert p.returncode == 0, p.stderr[-300:]
+    assert float(p.stdout.split()[-1]) < 1e-10, p.stdout
 
 
 @pytest.mark.parametrize("myfloat", FLOATS)
