@@ -48,46 +48,8 @@ static char no='N';
 static char reduced='S';
 static char allV='V';
 
-#ifdef ADD_ATL
-#define dnrm2_ ATL_dnrm2
-#define snrm2_ ATL_snrm2
-#define dcopy_ ATL_dcopy
-#define scopy_ ATL_scopy
-#define daxpy_ ATL_daxpy
-#define saxpy_ ATL_saxpy
-#define daxpby_ ATL_daxpby
-#define saxpby_ ATL_saxpby
-#define dscal_ ATL_dscal
-#define sscal_ ATL_sscal
-#define dasum_ ATL_dasum
-#define sasum_ ATL_sasum
-#define ddot_ ATL_ddot
-#define sdot_ ATL_sdot
-#define dgemv_ ATL_dgemv
-#define sgemv_ ATL_sgemv
-#define dger_ ATL_dger
-#define sger_ ATL_sger
-#define dtrmv_ ATL_dtrmv
-#define strmv_ ATL_strmv
-#define dsyr_ ATL_dsyr
-#define ssyr_ ATL_ssyr
-#define dsymv_ ATL_dsymv
-#define ssymv_ ATL_ssymv
-#define dgemm_ ATL_dgemm
-#define sgemm_ ATL_sgemm
-#define dsyrk_ ATL_dsyrk
-#define ssyrk_ ATL_ssyrk
-#define dtrmm_ ATL_dtrmm
-#define strmm_ ATL_strmm
-#define dtrtri_ ATL_dtrtri
-#define strtri_ ATL_strtri
-#define idamax_ ATL_idamax
-#define isamax_ ATL_isamax
-#endif
-
 #ifdef REMOVE_
 #define dnrm2_ dnrm2
-#define snrm2_ snrm2
 #define dcopy_ dcopy
 #define scopy_ scopy
 #define daxpy_ daxpy
@@ -97,9 +59,7 @@ static char allV='V';
 #define dscal_ dscal
 #define sscal_ sscal
 #define dasum_ dasum
-#define sasum_ sasum
 #define ddot_ ddot
-#define sdot_ sdot
 #define ddoti_ ddoti
 #define sdoti_ sdoti
 #define dgemv_ dgemv
@@ -290,7 +250,6 @@ template <typename T> void syev( char& jobz, char& uplo, INTT n,
 
 extern "C" {
    double dnrm2_(INTT *n,double *x,INTT *incX);
-   float snrm2_(INTT *n,float *x,INTT *incX);
    void dcopy_(INTT *n,double *x,INTT *incX, double *y,INTT *incY);
    void scopy_(INTT *n,float *x,INTT *incX, float *y,INTT *incY);
    void daxpy_(INTT *n,double* a, double *x,INTT *incX, double *y,INTT *incY);
@@ -300,9 +259,7 @@ extern "C" {
    void dscal_(INTT *n,double* a, double *x,INTT *incX);
    void sscal_(INTT *n,float* a, float *x,INTT *incX);
    double dasum_(INTT *n,double *x,INTT *incX);
-   float sasum_(INTT *n,float *x,INTT *incX);
    double ddot_(INTT *n,double *x,INTT *incX, double *y,INTT *incY);
-   float sdot_(INTT *n,float *x,INTT *incX, float *y,INTT *incY);
    void dgemv_(char   *trans, INTT *m, INTT *n, double *alpha, double *a,
          INTT *lda, double *x, INTT *incx, double *beta, double *y,INTT *incy);
    void sgemv_(char   *trans, INTT *m, INTT *n, float *alpha, float *a,
@@ -367,6 +324,17 @@ extern "C" {
          float *w, float *work, INTT *lwork, INTT *info);
 }
 
+// The Fortran BLAS functions that return a REAL (snrm2, sasum, sdot) are not
+// portable: Apple's Accelerate follows the old f2c convention and returns a
+// double, so declaring them as returning float reads garbage. Their CBLAS
+// versions return a float everywhere (OpenBLAS, Accelerate): use those.
+extern "C" {
+   float cblas_snrm2(const int n, const float *x, const int incX);
+   float cblas_sasum(const int n, const float *x, const int incX);
+   float cblas_sdot(const int n, const float *x, const int incX,
+         const float *y, const int incY);
+}
+
 // Implementations of the INTTerfaces, BLAS Level 1
 /// Implementation of the INTTerface for cblas_dnrm2
 template <> inline double cblas_nrm2<double>( INTT n,  double* X,
@@ -377,8 +345,7 @@ template <> inline double cblas_nrm2<double>( INTT n,  double* X,
 /// Implementation of the INTTerface for cblas_snrm2
 template <> inline float cblas_nrm2<float>( INTT n,  float* X,
        INTT incX) {
-   //return cblas_snrm2(n,X,incX);
-   return snrm2_(&n,X,&incX);
+   return cblas_snrm2(n,X,incX);
 };
 /// Implementation of the INTTerface for cblas_dcopy
 template <> inline void cblas_copy<double>( INTT n,  double* X,
@@ -505,8 +472,7 @@ template <> inline double cblas_asum<double>( INTT n,  double* X,  INTT incX) {
 };
 /// Implementation of the INTTerface for cblas_sasum
 template <> inline float cblas_asum<float>( INTT n,  float* X,  INTT incX) {
-   //return cblas_sasum(n,X,1);
-   return sasum_(&n,X,&incX);
+   return cblas_sasum(n,X,incX);
 };
 /// Implementation of the INTTerface for cblas_ddot
 template <> inline double cblas_dot<double>( INTT n,  double* X,
@@ -517,8 +483,7 @@ template <> inline double cblas_dot<double>( INTT n,  double* X,
 /// Implementation of the INTTerface for cblas_sdot
 template <> inline float cblas_dot<float>( INTT n,  float* X,
        INTT incX,  float* Y, INTT incY) {
-   //return cblas_sdot(n,X,incX,Y,incY);
-   return sdot_(&n,X,&incX,Y,&incY);
+   return cblas_sdot(n,X,incX,Y,incY);
 };
 template <> inline INTM cblas_dot<INTM>( INTT n, INTM* X,
        INTT incX, INTM* Y, INTT incY) {
