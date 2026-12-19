@@ -11,7 +11,6 @@ except Exception as e:
 import spams
 import time
 
-ssprand = ssp.rand
 imgpath = os.path.dirname(os.path.realpath(__file__))
 import pytest
 
@@ -29,8 +28,7 @@ def _objective(X,D,param,imgname = None):
     print('Evaluating cost function...')
     lparam = _extract_lasso_param(param)
     alpha = spams.lasso(X,D = D,**lparam)
-    # NB : as alpha is sparse, D*alpha is the dot product
-    xd = X - D * alpha
+    xd = X - D @ alpha
     R = np.mean(0.5 * (xd * xd).sum(axis=0) + param['lambda1'] * np.abs(alpha).sum(axis=0))
     print("objective function: %f" %R)
     #* display ?
@@ -60,8 +58,8 @@ def test_trainDL(myfloat):
     m = 8;n = 8;
     X = spams.im2col_sliding(A,m,n,rgb)
 
-    X = X - np.tile(np.mean(X,0),(X.shape[0],1))
-    X = np.asfortranarray(X / np.tile(np.sqrt((X * X).sum(axis=0)),(X.shape[0],1)),dtype = myfloat)
+    X = X - np.mean(X, axis=0)
+    X = np.asfortranarray(X / np.linalg.norm(X, axis=0),dtype = myfloat)
     param = { 'K' : 100, # learns a dictionary with 100 elements
               'lambda1' : 0.15, 'numThreads' : 4, 'batchsize' : 400,
               'iter' : 1000}
@@ -152,8 +150,8 @@ def test_trainDL_Memory(myfloat):
     m = 8;n = 8;
     X = spams.im2col_sliding(A,m,n,rgb)
 
-    X = X - np.tile(np.mean(X,0),(X.shape[0],1))
-    X = np.asfortranarray(X / np.tile(np.sqrt((X * X).sum(axis=0)),(X.shape[0],1)))
+    X = X - np.mean(X, axis=0)
+    X = np.asfortranarray(X / np.linalg.norm(X, axis=0))
     X = np.asfortranarray(X[:,np.arange(0,X.shape[1],10)],dtype = myfloat)
 
     param = { 'K' : 200, # learns a dictionary with 100 elements
@@ -170,7 +168,7 @@ def test_trainDL_Memory(myfloat):
     print('Evaluating cost function...')
     lparam = _extract_lasso_param(param)
     alpha = spams.lasso(X,D = D,**lparam)
-    xd = X - D * alpha
+    xd = X - D @ alpha
     R = np.mean(0.5 * (xd * xd).sum(axis=0) + param['lambda1'] * np.abs(alpha).sum(axis=0))
     print("objective function: %f" %R)
     #* ? DISPLAY
@@ -183,7 +181,7 @@ def test_trainDL_Memory(myfloat):
     print('time of computation for Dictionary Learning: %f' %t)
     print('Evaluating cost function...')
     alpha = spams.lasso(X,D = D,**lparam)
-    xd = X - D * alpha
+    xd = X - D @ alpha
     R = np.mean(0.5 * (xd * xd).sum(axis=0) + param['lambda1'] * np.abs(alpha).sum(axis=0))
     print("objective function: %f" %R)
 
@@ -210,8 +208,8 @@ def test_structTrainDL(myfloat):
     m = 8;n = 8;
     X = spams.im2col_sliding(A,m,n,rgb)
 
-    X = X - np.tile(np.mean(X,0),(X.shape[0],1))
-    X = np.asfortranarray(X / np.tile(np.sqrt((X * X).sum(axis=0)),(X.shape[0],1)),dtype = myfloat)
+    X = X - np.mean(X, axis=0)
+    X = np.asfortranarray(X / np.linalg.norm(X, axis=0),dtype = myfloat)
     param = { 'K' : 64, # learns a dictionary with 100 elements
               'lambda1' : 0.05, 'tol' : 1e-3,
               'numThreads' : 4, 'batchsize' : 400,
@@ -257,13 +255,13 @@ def test_structTrainDL(myfloat):
     param['K'] = 10
     eta_g = np.array([1, 1, 1, 1, 1],dtype=myfloat)
 
-    groups = ssp.csc_matrix(np.array([[0, 0, 0, 1, 0],
+    groups = ssp.csc_array(np.array([[0, 0, 0, 1, 0],
                        [0, 0, 0, 0, 0],
                        [0, 0, 0, 0, 0],
                        [0, 0, 0, 0, 0],
                        [0, 0, 1, 0, 0]],dtype=bool),dtype=bool)
 
-    groups_var = ssp.csc_matrix(np.array([[1, 0, 0, 0, 0],
+    groups_var = ssp.csc_array(np.array([[1, 0, 0, 0, 0],
                            [1, 0, 0, 0, 0],
                            [1, 0, 0, 0, 0],
                            [1, 1, 0, 0, 0],
@@ -323,7 +321,7 @@ def test_structTrainDL(myfloat):
               [0, 0, 0, 0, 1, 0, 0, 0],
               [0, 0, 0, 0, 1, 0, 0, 0],
               [0, 0, 0, 0, 0, 0, 1, 0]],dtype = bool)
-    groups = ssp.csc_matrix(groups,dtype=bool)
+    groups = ssp.csc_array(groups,dtype=bool)
     tree = {'eta_g': eta_g,'groups' : groups,'own_variables' : own_variables,
             'N_own_variables' : N_own_variables}
     param['tree'] = tree
@@ -382,7 +380,7 @@ def test_nmf(myfloat):
     m = 16;n = 16;
     X = spams.im2col_sliding(A,m,n,rgb)
     X = X[:,::10]
-    X = np.asfortranarray(X / np.tile(np.sqrt((X * X).sum(axis=0)),(X.shape[0],1)),dtype = myfloat)
+    X = np.asfortranarray(X / np.linalg.norm(X, axis=0),dtype = myfloat)
     ########## FIRST EXPERIMENT ###########
     tic = time.time()
     (U,V) = spams.nmf(X,return_lasso= True,K = 49,numThreads=4,iter = -5)
@@ -391,14 +389,14 @@ def test_nmf(myfloat):
     print('time of computation for Dictionary Learning: %f' %t)
 
     print('Evaluating cost function...')
-    Y = X - U * V
+    Y = X - U @ V
     R = np.mean(0.5 * (Y * Y).sum(axis=0))
     print('objective function: %f' %R)
     return None
 
 
 # Archetypal Analysis, run first steps with FISTA and run last steps with activeSet,
-@pytest.mark.parametrize("myfloat", [np.float64])
+@pytest.mark.parametrize("myfloat", [np.float32, np.float64])
 def test_archetypalAnalysis(myfloat):
     img_file = os.path.join(imgpath, 'lena.png')
     try:
@@ -417,8 +415,8 @@ def test_archetypalAnalysis(myfloat):
     m = 8;n = 8;
     X = spams.im2col_sliding(A,m,n,rgb)
 
-    X = X - np.tile(np.mean(X,0),(X.shape[0],1))
-    X = np.asfortranarray(X / np.tile(np.sqrt((X * X).sum(axis=0)),(X.shape[0],1)),dtype = myfloat)
+    X = X - np.mean(X, axis=0)
+    X = np.asfortranarray(X / np.linalg.norm(X, axis=0),dtype = myfloat)
     K = 64 # learns a dictionary with 64 elements
     robust = False # use robust archetypal analysis or not, default parameter(True)
     epsilon = 1e-3 # width in Huber loss, default parameter(1e-3)
@@ -439,7 +437,7 @@ def test_archetypalAnalysis(myfloat):
 
     print('Evaluating cost function...')
     alpha = spams.decompSimplex(np.asfortranarray(X[:, :10000]),Z = Z, computeXtX = True, numThreads = -1)
-    xd = X[:,:10000] - Z * alpha
+    xd = X[:,:10000] - Z @ alpha
     R = np.sum(xd*xd)
     print("objective function: %f" %R)
 
@@ -453,7 +451,7 @@ def test_archetypalAnalysis(myfloat):
 
     print('Evaluating cost function...')
     alpha = spams.decompSimplex(np.asfortranarray(X[:, :10000]),Z = np.asfortranarray(Z2), computeXtX = True, numThreads = -1)
-    xd = X[:,:10000] - Z2 * alpha
+    xd = X[:,:10000] - Z2 @ alpha
     R = np.sum(xd*xd)
     print("objective function: %f" %R)
 

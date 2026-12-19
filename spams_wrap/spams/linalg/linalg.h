@@ -41,6 +41,7 @@
 #include <cstring>
 #endif
 #include <list>
+#include <limits>
 #include <vector>
 
 #include "utils.h"
@@ -1182,9 +1183,12 @@ template <typename T> inline void Matrix<T>::refSubMat(INTM i, INTM n, Matrix<T>
 
 /// Check wether the columns of the matrix are normalized or not
 template <typename T> inline bool Matrix<T>::isNormalized() const {
+   // 1e-6 as before for double; float32 rounding in nrm2 alone can exceed
+   // that, so scale with the precision and the column length.
+   const T tol = MAX(T(1e-6), T(10)*sqrt(T(_m))*std::numeric_limits<T>::epsilon());
    for (INTM i = 0; i<_n; ++i) {
       T norm=cblas_nrm2<T>(_m,_X+_m*i,1);
-      if (fabs(norm - 1.0) > 1e-6) return false;
+      if (fabs(norm - 1.0) > tol) return false;
    }
    return true;
 };

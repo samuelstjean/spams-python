@@ -5,7 +5,7 @@ import spams
 import time
 import pytest
 
-@pytest.mark.parametrize("myfloat", [np.float64])
+@pytest.mark.parametrize("myfloat", [np.float32, np.float64])
 def test_fistaFlat(myfloat):
     param = {'numThreads' : -1,'verbose' : True,
              'lambda1' : 0.05, 'it0' : 10, 'max_it' : 200,
@@ -14,10 +14,10 @@ def test_fistaFlat(myfloat):
     np.random.seed(0)
     m = 100;n = 200
     X = np.asfortranarray(np.random.normal(size = (m,n)))
-    X = np.asfortranarray(X - np.tile(np.mean(X,0),(X.shape[0],1)),dtype=myfloat)
+    X = np.asfortranarray(X - np.mean(X, axis=0),dtype=myfloat)
     X = spams.normalize(X)
     Y = np.asfortranarray(np.random.normal(size = (m,1)))
-    Y = np.asfortranarray(Y - np.tile(np.mean(Y,0),(Y.shape[0],1)),dtype=myfloat)
+    Y = np.asfortranarray(Y - np.mean(Y, axis=0),dtype=myfloat)
     Y = spams.normalize(Y)
     W0 = np.zeros((X.shape[1],Y.shape[1]),dtype=myfloat,order="F")
     # Regression experiments
@@ -61,7 +61,7 @@ def test_fistaFlat(myfloat):
 ###
     print('\nFISTA + Regression l2 + sparse feature matrix')
     param['regul'] = 'l2';
-    (W, optim_info) = spams.fistaFlat(Y,ssp.csc_matrix(X),W0,True,**param)
+    (W, optim_info) = spams.fistaFlat(Y,ssp.csc_array(X),W0,True,**param)
     print('mean loss: %f, mean relative duality_gap: %f, number of iterations: %f' %(np.mean(optim_info[0,:]),np.mean(optim_info[2,:]),np.mean(optim_info[3,:])))
 ###########
 
@@ -151,7 +151,7 @@ def test_fistaFlat(myfloat):
 
     print('\nFISTA + Logistic l1 + sparse matrix')
     param['loss'] = 'logistic'
-    (W, optim_info) = spams.fistaFlat(Y,ssp.csc_matrix(X),W0,True,**param)
+    (W, optim_info) = spams.fistaFlat(Y,ssp.csc_array(X),W0,True,**param)
     print('mean loss: %f, mean relative duality_gap: %f, number of iterations: %f' %(np.mean(optim_info[0,:]),np.mean(optim_info[2,:]),np.mean(optim_info[3,:])))
 # can be used of course with other regularization functions, intercept,...
 
@@ -170,7 +170,7 @@ def test_fistaFlat(myfloat):
 
 # Multi-Task regression
     Y = np.asfortranarray(np.random.normal(size = (100,100)),dtype=myfloat)
-    Y = np.asfortranarray(Y - np.tile(np.mean(Y,0),(Y.shape[0],1)),dtype=myfloat)
+    Y = np.asfortranarray(Y - np.mean(Y, axis=0),dtype=myfloat)
     Y = spams.normalize(Y)
     param['compute_gram'] = False
     W0 = np.zeros((X.shape[1],Y.shape[1]),dtype=myfloat,order="F")
@@ -247,13 +247,13 @@ def test_fistaGraph(myfloat):
 
     eta_g = np.array([1, 1, 1, 1, 1],dtype=myfloat)
 
-    groups = ssp.csc_matrix(np.array([[0, 0, 0, 1, 0],
+    groups = ssp.csc_array(np.array([[0, 0, 0, 1, 0],
                        [0, 0, 0, 0, 0],
                        [0, 0, 0, 0, 0],
                        [0, 0, 0, 0, 0],
                        [0, 0, 1, 0, 0]],dtype=bool),dtype=bool)
 
-    groups_var = ssp.csc_matrix(np.array([[1, 0, 0, 0, 0],
+    groups_var = ssp.csc_array(np.array([[1, 0, 0, 0, 0],
                            [1, 0, 0, 0, 0],
                            [1, 0, 0, 0, 0],
                            [1, 1, 0, 0, 0],
@@ -268,10 +268,10 @@ def test_fistaGraph(myfloat):
 
     verbose = True
     X = np.asfortranarray(np.random.normal(size = (100,10)))
-    X = np.asfortranarray(X - np.tile(np.mean(X,0),(X.shape[0],1)),dtype=myfloat)
+    X = np.asfortranarray(X - np.mean(X, axis=0),dtype=myfloat)
     X = spams.normalize(X)
     Y = np.asfortranarray(np.random.normal(size = (100,1)))
-    Y = np.asfortranarray(Y - np.tile(np.mean(Y,0),(Y.shape[0],1)),dtype=myfloat)
+    Y = np.asfortranarray(Y - np.mean(Y, axis=0),dtype=myfloat)
     Y = spams.normalize(Y)
     W0 = np.zeros((X.shape[1],Y.shape[1]),dtype=myfloat,order="F")
     # Regression experiments
@@ -393,7 +393,7 @@ def test_fistaGraph(myfloat):
 # can be used of course with other regularization functions, intercept,...
 # Multi-Task regression
     Y = np.asfortranarray(np.random.normal(size = (100,Y.shape[1])))
-    Y = np.asfortranarray(Y - np.tile(np.mean(Y,0),(Y.shape[0],1)),dtype=myfloat)
+    Y = np.asfortranarray(Y - np.mean(Y, axis=0),dtype=myfloat)
     Y = spams.normalize(Y)
     W0 = W0 = np.zeros((X.shape[1],Y.shape[1]),dtype=myfloat,order="F")
     compute_gram = False
@@ -459,10 +459,10 @@ def test_fistaTree(myfloat):
     np.random.seed(0)
     m = 100;n = 10
     X = np.asfortranarray(np.random.normal(size = (m,n)))
-    X = np.asfortranarray(X - np.tile(np.mean(X,0),(X.shape[0],1)),dtype=myfloat)
+    X = np.asfortranarray(X - np.mean(X, axis=0),dtype=myfloat)
     X = spams.normalize(X)
     Y = np.asfortranarray(np.random.normal(size = (m,m)))
-    Y = np.asfortranarray(Y - np.tile(np.mean(Y,0),(Y.shape[0],1)),dtype=myfloat)
+    Y = np.asfortranarray(Y - np.mean(Y, axis=0),dtype=myfloat)
     Y = spams.normalize(Y)
     W0 = np.zeros((X.shape[1],Y.shape[1]),dtype=myfloat,order="F")
     own_variables =  np.array([0,0,3,5,6,6,8,9],dtype=np.int32)
@@ -476,7 +476,7 @@ def test_fistaTree(myfloat):
               [0, 0, 0, 0, 1, 0, 0, 0],
               [0, 0, 0, 0, 1, 0, 0, 0],
               [0, 0, 0, 0, 0, 0, 1, 0]],dtype = bool)
-    groups = ssp.csc_matrix(groups,dtype=bool)
+    groups = ssp.csc_array(groups,dtype=bool)
     tree = {'eta_g': eta_g,'groups' : groups,'own_variables' : own_variables,
             'N_own_variables' : N_own_variables}
     print('\nVarious regression experiments')
@@ -542,7 +542,7 @@ def test_fistaTree(myfloat):
 
 # Multi-Task regression
     Y = np.asfortranarray(np.random.normal(size = (100,100)))
-    Y = np.asfortranarray(Y - np.tile(np.mean(Y,0),(Y.shape[0],1)),dtype=myfloat)
+    Y = np.asfortranarray(Y - np.mean(Y, axis=0),dtype=myfloat)
     Y = spams.normalize(Y)
     param['compute_gram'] = False
     param['verbose'] = True;   # verbosity, False by default
@@ -578,7 +578,7 @@ def test_fistaTree(myfloat):
     print('\nFISTA + Multi-Class Logistic +multi-task-tree + sparse matrix')
     nclasses = np.max(Y[:])+1
     W0 = np.zeros((X.shape[1],int(nclasses) * Y.shape[1]),dtype=myfloat,order="F")
-    X2 = ssp.csc_matrix(X)
+    X2 = ssp.csc_array(X)
     (W, optim_info) = spams.fistaTree(Y,X2,W0,tree,True,**param)
     print('mean loss: %f, mean relative duality_gap: %f, number of iterations: %f' %(np.mean(optim_info[0,:],0),np.mean(optim_info[2,:]),np.mean(optim_info[3,:],0)))
 
@@ -678,8 +678,8 @@ def test_proximalGraph(myfloat):
 # g2= {3 4 5 6}
 # g3= {6 7 8 9}
     eta_g = np.array([1, 1, 1],dtype=myfloat)
-    groups = ssp.csc_matrix(np.zeros((3,3)),dtype = bool)
-    groups_var = ssp.csc_matrix(
+    groups = ssp.csc_array(np.zeros((3,3)),dtype = bool)
+    groups_var = ssp.csc_array(
         np.array([[1, 0, 0],
                   [1, 0, 0],
                   [1, 0, 0],
@@ -704,14 +704,14 @@ def test_proximalGraph(myfloat):
 # g4= {0 1 2 3 4 5}
 # g5= {6 7 8}
     eta_g = np.array([1, 1, 1, 1, 1],dtype=myfloat)
-    groups = ssp.csc_matrix(
+    groups = ssp.csc_array(
         np.array([[0, 0, 0, 1, 0],
                   [0, 0, 0, 0, 0],
                   [0, 0, 0, 0, 0],
                   [0, 0, 0, 0, 0],
                   [0, 0, 1, 0, 0]],dtype=bool),dtype=bool)
 
-    groups_var = ssp.csc_matrix(
+    groups_var = ssp.csc_array(
         np.array([[1, 0, 0, 0, 0],
                   [1, 0, 0, 0, 0],
                   [1, 0, 0, 0, 0],
@@ -760,7 +760,7 @@ def test_proximalTree(myfloat):
     # first group should always be the root of the tree
     # non-zero entriees mean inclusion relation ship, here g2 is a children of g1,
     # g3 is a children of g1
-    groups = ssp.csc_matrix(groups,dtype=bool)
+    groups = ssp.csc_array(groups,dtype=bool)
     tree = {'eta_g': eta_g,'groups' : groups,'own_variables' : own_variables,
             'N_own_variables' : N_own_variables}
     print('\ntest prox tree-l0')
@@ -793,7 +793,7 @@ def test_proximalTree(myfloat):
                     [0,0,0,0,1,0,0,0],
                     [0,0,0,0,1,0,0,0],
                     [0,0,0,0,0,0,1,0]],dtype = bool)
-    groups = ssp.csc_matrix(groups,dtype=bool)
+    groups = ssp.csc_array(groups,dtype=bool)
     tree = {'eta_g': eta_g,'groups' : groups, 'own_variables' : own_variables,
             'N_own_variables' : N_own_variables}
     print('\ntest prox tree-l0')

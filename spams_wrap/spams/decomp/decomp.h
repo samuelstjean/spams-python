@@ -2152,8 +2152,7 @@ void ist(const Matrix<T>& X, const Matrix<T>& D,
    int M=X.n();
    alpha.resize(K,M);
    if (!D.isNormalized()) {
-      cerr << "Current implementation of IST does not support non-normalized dictionaries" << endl;
-      return;
+      throw std::runtime_error("cd : the columns of D must have unit l2-norm");
    }
 
    /// compute the Gram Matrix G=D'D
@@ -2521,8 +2520,7 @@ void ist_groupLasso(const Matrix<T>* XT, const Matrix<T>& D,
    int n = D.m();
 
    if (!D.isNormalized()) {
-      cerr << "Current implementation of block coordinate descent does not support non-normalized dictionaries" << endl;
-      return;
+      throw std::runtime_error("l1L2BCD : the columns of D must have unit l2-norm");
    }
 
    if (mode == L1COEFFS) {
@@ -2848,8 +2846,7 @@ void somp(const Matrix<T>* XT, const Matrix<T>& D, SpMatrix<T>* spalphaT,
    const INTM L = MIN(D.m(),MIN(LL,K));
 
    if (!D.isNormalized()) {
-      cerr << "Current implementation of OMP does not support non-normalized dictionaries" << endl;
-      return;
+      throw std::runtime_error("somp : the columns of D must have unit l2-norm");
    }
 
    /// compute the Gram Matrix G=D'D

@@ -10,7 +10,7 @@ def test_sparseProject(myfloat):
     np.random.seed(0)
     X = np.asfortranarray(np.random.normal(size = (20000,100)),dtype=myfloat)
     #* matlab : X=X./repmat(sqrt(sum(X.^2)),[size(X,1) 1]);
-    X = np.asfortranarray(X / np.tile(np.sqrt((X*X).sum(axis=0)),(X.shape[0],1)),dtype=myfloat)
+    X = np.asfortranarray(X / np.linalg.norm(X, axis=0),dtype=myfloat)
     param = {'numThreads' : -1, # number of processors/cores to use (-1 => all cores)
              'pos' : False,
              'mode': 1, # projection on the l1 ball
@@ -46,7 +46,7 @@ def test_sparseProject(myfloat):
     param['lambda3'] = 1.0
     X = np.asfortranarray(np.random.random(size = (2000,100)))
     #* matlab : X=X./repmat(sqrt(sum(X.^2)),[size(X,1) 1]);
-    X = np.asfortranarray(X / np.tile(np.sqrt((X*X).sum(axis=0)),(X.shape[0],1)),dtype=myfloat)
+    X = np.asfortranarray(X / np.linalg.norm(X, axis=0),dtype=myfloat)
     tic = time.time()
     X1 = spams.sparseProject(X,**param)
     tac = time.time()
@@ -63,9 +63,9 @@ def test_sparseProject(myfloat):
 def test_cd(myfloat):
     np.random.seed(0)
     X = np.asfortranarray(np.random.normal(size = (64,100)))
-    X = np.asfortranarray(X / np.tile(np.sqrt((X*X).sum(axis=0)),(X.shape[0],1)),dtype=myfloat)
+    X = np.asfortranarray(X / np.linalg.norm(X, axis=0),dtype=myfloat)
     D = np.asfortranarray(np.random.normal(size = (64,100)))
-    D = np.asfortranarray(D / np.tile(np.sqrt((D*D).sum(axis=0)),(D.shape[0],1)),dtype=myfloat)
+    D = np.asfortranarray(D / np.linalg.norm(D, axis=0),dtype=myfloat)
     # parameter of the optimization procedure are chosen
     lambda1 = 0.015
     mode = spams.PENALTY
@@ -73,20 +73,19 @@ def test_cd(myfloat):
     alpha = spams.lasso(X,D,lambda1 = lambda1,mode = mode,numThreads = 4)
     tac = time.time()
     t = tac - tic + 1e-5
-    xd = X - D * alpha
+    xd = X - D @ alpha
     E = np.mean(0.5 * (xd * xd).sum(axis=0) + lambda1 * np.abs(alpha).sum(axis=0))
     print("%f signals processed per second for LARS" %(X.shape[1] / t))
     print('Objective function for LARS: %g' %E)
     tol = 0.001
     itermax = 1000
     tic = time.time()
-#    A0 = ssp.csc_matrix(np.empty((alpha.shape[0],alpha.shape[1])))
-    A0 = ssp.csc_matrix((alpha.shape[0],alpha.shape[1]),dtype=myfloat)
+    A0 = ssp.csc_array((alpha.shape[0],alpha.shape[1]),dtype=myfloat)
     alpha2 = spams.cd(X,D,A0,lambda1 = lambda1,mode = mode,tol = tol, itermax = itermax,numThreads = 4)
     tac = time.time()
     t = tac - tic + 1e-5
     print("%f signals processed per second for CD" %(X.shape[1] / t))
-    xd = X - D * alpha2
+    xd = X - D @ alpha2
     E = np.mean(0.5 * (xd * xd).sum(axis=0) + lambda1 * np.abs(alpha).sum(axis=0))
     print('Objective function for CD: %g' %E)
     print('With Random Design, CD can be much faster than LARS')
@@ -98,7 +97,7 @@ def test_l1L2BCD(myfloat):
     np.random.seed(0)
     X = np.asfortranarray(np.random.normal(size = (64,100)),dtype=myfloat)
     D = np.asfortranarray(np.random.normal(size = (64,200)))
-    D = np.asfortranarray(D / np.tile(np.sqrt((D*D).sum(axis=0)),(D.shape[0],1)),dtype=myfloat)
+    D = np.asfortranarray(D / np.linalg.norm(D, axis=0),dtype=myfloat)
     ind_groups = np.array(range(0,X.shape[1],10),dtype=np.int32) #indices of the first signals in each group
     # parameters of the optimization procedure are chosen
     itermax = 100
@@ -126,9 +125,9 @@ def test_lasso(myfloat):
 # data generation
     X = np.asfortranarray(np.random.normal(size=(100,100000)))
     #* X=X./repmat(sqrt(sum(X.^2)),[size(X,1) 1]);
-    X = np.asfortranarray(X / np.tile(np.sqrt((X*X).sum(axis=0)),(X.shape[0],1)),dtype= myfloat)
+    X = np.asfortranarray(X / np.linalg.norm(X, axis=0),dtype= myfloat)
     D = np.asfortranarray(np.random.normal(size=(100,200)))
-    D = np.asfortranarray(D / np.tile(np.sqrt((D*D).sum(axis=0)),(D.shape[0],1)),dtype= myfloat)
+    D = np.asfortranarray(D / np.linalg.norm(D, axis=0),dtype= myfloat)
     # parameter of the optimization procedure are chosen
 #param.L=20; # not more than 20 non-zeros coefficients (default: min(size(D,1),size(D,2)))
     param = {
@@ -147,7 +146,7 @@ def test_lasso(myfloat):
 ########################################
     X = np.asfortranarray(np.random.normal(size=(64,1)),dtype= myfloat)
     D = np.asfortranarray(np.random.normal(size=(64,10)))
-    D = np.asfortranarray(D / np.tile(np.sqrt((D*D).sum(axis=0)),(D.shape[0],1)),dtype= myfloat)
+    D = np.asfortranarray(D / np.linalg.norm(D, axis=0),dtype= myfloat)
     (alpha,path) = spams.lasso(X,D = D,return_reg_path = True,**param)
     return None
 
@@ -161,9 +160,9 @@ def test_lassoMask(myfloat):
 # data generation
     X = np.asfortranarray(np.random.normal(size=(300,300)))
     # X=X./repmat(sqrt(sum(X.^2)),[size(X,1) 1]);
-    X = np.asfortranarray(X / np.tile(np.sqrt((X*X).sum(axis=0)),(X.shape[0],1)),dtype= myfloat)
+    X = np.asfortranarray(X / np.linalg.norm(X, axis=0),dtype= myfloat)
     D = np.asfortranarray(np.random.normal(size=(300,50)))
-    D = np.asfortranarray(D / np.tile(np.sqrt((D*D).sum(axis=0)),(D.shape[0],1)),dtype= myfloat)
+    D = np.asfortranarray(D / np.linalg.norm(D, axis=0),dtype= myfloat)
     mask = np.asfortranarray((X > 0))  # generating a binary mask
     param = {
         'lambda1' : 0.15, # not more than 20 non-zeros coefficients
@@ -187,9 +186,9 @@ def test_lassoWeighted(myfloat):
 ##############################################
 # data generation
     X = np.asfortranarray(np.random.normal(size=(64,10000)))
-    X = np.asfortranarray(X / np.tile(np.sqrt((X*X).sum(axis=0)),(X.shape[0],1)),dtype= myfloat)
+    X = np.asfortranarray(X / np.linalg.norm(X, axis=0),dtype= myfloat)
     D = np.asfortranarray(np.random.normal(size=(64,256)))
-    D = np.asfortranarray(D / np.tile(np.sqrt((D*D).sum(axis=0)),(D.shape[0],1)),dtype= myfloat)
+    D = np.asfortranarray(D / np.linalg.norm(D, axis=0),dtype= myfloat)
     param = { 'L' : 20,
         'lambda1' : 0.15, 'numThreads' : 8, 'mode' : spams.PENALTY}
     W = np.asfortranarray(np.random.random(size = (D.shape[1],X.shape[1])),dtype= myfloat)
@@ -207,7 +206,7 @@ def test_omp(myfloat):
     print('test omp')
     X = np.asfortranarray(np.random.normal(size=(64,100000)),dtype= myfloat)
     D = np.asfortranarray(np.random.normal(size=(64,200)))
-    D = np.asfortranarray(D / np.tile(np.sqrt((D*D).sum(axis=0)),(D.shape[0],1)),dtype= myfloat)
+    D = np.asfortranarray(D / np.linalg.norm(D, axis=0),dtype= myfloat)
     L = 10
     eps = 1.0
     numThreads = -1
@@ -221,7 +220,7 @@ def test_omp(myfloat):
 ########################################
     X = np.asfortranarray(np.random.normal(size=(64,1)),dtype= myfloat)
     D = np.asfortranarray(np.random.normal(size=(64,10)))
-    D = np.asfortranarray(D / np.tile(np.sqrt((D*D).sum(axis=0)),(D.shape[0],1)),dtype= myfloat)
+    D = np.asfortranarray(D / np.linalg.norm(D, axis=0),dtype= myfloat)
     L = 5
     (alpha,path) = spams.omp(X,D,L=L,eps= eps,return_reg_path = True,numThreads = numThreads)
     return None
@@ -235,9 +234,9 @@ def test_ompMask(myfloat):
 # Decomposition of a large number of signals
 ########################################
     X = np.asfortranarray(np.random.normal(size=(300,300)))
-    X = np.asfortranarray(X / np.tile(np.sqrt((X*X).sum(axis=0)),(X.shape[0],1)),dtype= myfloat)
+    X = np.asfortranarray(X / np.linalg.norm(X, axis=0),dtype= myfloat)
     D = np.asfortranarray(np.random.normal(size=(300,50)))
-    D = np.asfortranarray(D / np.tile(np.sqrt((D*D).sum(axis=0)),(D.shape[0],1)),dtype= myfloat)
+    D = np.asfortranarray(D / np.linalg.norm(D, axis=0),dtype= myfloat)
     mask = np.asfortranarray((X > 0))  # generating a binary mask
     L = 20
     eps = 0.1
@@ -250,16 +249,23 @@ def test_ompMask(myfloat):
 
     return None
 
-@pytest.mark.parametrize("myfloat", [np.float64])
+@pytest.mark.parametrize("myfloat", [np.float32, np.float64])
 def test_somp(myfloat):
     np.random.seed(0)
     X = np.asfortranarray(np.random.normal(size = (64,10000)),dtype=myfloat)
     D = np.asfortranarray(np.random.normal(size = (64,200)))
-    D = np.asfortranarray(D / np.tile(np.sqrt((D*D).sum(axis=0)),(D.shape[0],1)),dtype=myfloat)
+    D = np.asfortranarray(D / np.linalg.norm(D, axis=0),dtype=myfloat)
     ind_groups = np.array(range(0,10000,10),dtype=np.int32)
     tic = time.time()
     alpha = spams.somp(X,D,ind_groups,L = 10,eps = 0.1,numThreads=-1)
     tac = time.time()
     t = tac - tic + 1e-5
     print("%f signals processed per second" %(X.shape[1] / t))
-    return None
+    assert isinstance(alpha, ssp.csc_array) and alpha.dtype == myfloat
+    assert alpha.shape == (D.shape[1], X.shape[1])
+    # signals of a group share one support of at most L atoms
+    A = alpha.toarray() != 0
+    for start in ind_groups:
+        support = A[:, start:start + 10].any(axis=1)
+        assert 0 < support.sum() <= 10
+        assert not (A[:, start:start + 10] & ~support[:, None]).any()

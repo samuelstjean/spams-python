@@ -29,6 +29,7 @@ typedef int int32_t;
 #include "arch.h"
 #include "cblas_alt_template.h"
 #include <iostream>
+#include <memory>
 /* from linalg */
 
 template<typename T> void _sort(Vector<T> *v,bool mode){
@@ -109,7 +110,7 @@ SpMatrix<T> *_lassoD(Matrix<T> *X, Matrix<T> *D,Matrix<T> **path,bool return_reg
       const bool pos, const bool ols, const int numThreads,
 		    int max_length_path,const bool verbose, bool cholevsky)
 {
-  SpMatrix<T> *alpha = new SpMatrix<T>();
+  std::unique_ptr<SpMatrix<T>> alpha(new SpMatrix<T>());
   int n = X->m();
   int nD = D->m();
   int K = D->n();
@@ -137,7 +138,7 @@ SpMatrix<T> *_lassoD(Matrix<T> *X, Matrix<T> *D,Matrix<T> **path,bool return_reg
   } else {
     lasso2((Matrix<T> &)(*X),(Matrix<T> &)(*D),(SpMatrix<T> &)(*alpha),L,constraint,lambda2,mode,pos,numThreads,*path,max_length_path);
   }
-  return alpha;
+  return alpha.release();
 }
 
 template <typename T>
@@ -147,7 +148,7 @@ SpMatrix<T> *_lassoQq(Matrix<T> *X, Matrix<T> *Q, Matrix<T> *q,Matrix<T> **path,
 		      int max_length_path,const bool verbose, bool cholevsky)
 // lambda2 is ignored
 {
-  SpMatrix<T> *alpha = new SpMatrix<T>();
+  std::unique_ptr<SpMatrix<T>> alpha(new SpMatrix<T>());
   int n = X->m();
   int M = X->n();
   int K1 = Q->m();
@@ -181,7 +182,7 @@ SpMatrix<T> *_lassoQq(Matrix<T> *X, Matrix<T> *Q, Matrix<T> *q,Matrix<T> **path,
     lasso((Data<T> &)(*X),(AbstractMatrix<T> &)(*Q),(AbstractMatrix<T> &)(*q),(SpMatrix<T> &)(*alpha),L,constraint,mode,pos,ols,numThreads,*path,max_length_path);
   else
     lasso2((Data<T> &)(*X),(AbstractMatrix<T> &)(*Q),(AbstractMatrix<T> &)(*q),(SpMatrix<T> &)(*alpha),L,constraint,mode,pos,numThreads,*path,max_length_path);
-  return alpha;
+  return alpha.release();
 }
 
 template <typename T>
@@ -189,7 +190,7 @@ SpMatrix<T> *_lassoMask(Matrix<T> *X, Matrix<T> *D,Matrix<bool> *B,
 		    int L, const T constraint, const T lambda2, constraint_type mode,
 			const bool pos, const int numThreads,bool verbose)
 {
-  SpMatrix<T> *alpha = new SpMatrix<T>();
+  std::unique_ptr<SpMatrix<T>> alpha(new SpMatrix<T>());
   int n = X->m();
   int nD = D->m();
   int K = D->n();
@@ -207,7 +208,7 @@ SpMatrix<T> *_lassoMask(Matrix<T> *X, Matrix<T> *D,Matrix<bool> *B,
     L=K;
   }
   lasso_mask((Matrix<T> &)(*X),(Matrix<T> &)(*D),(SpMatrix<T> &)(*alpha),(Matrix<bool> &)(*B),L,constraint,lambda2,mode,pos,numThreads);
-  return alpha;
+  return alpha.release();
 }
 
 template <typename T>
@@ -215,7 +216,7 @@ SpMatrix<T> *_lassoWeighted(Matrix<T> *X, Matrix<T> *D,Matrix<T> *W,
 		    int L, const T constraint, constraint_type mode,
 			const bool pos, const int numThreads,bool verbose)
 {
-  SpMatrix<T> *alpha = new SpMatrix<T>();
+  std::unique_ptr<SpMatrix<T>> alpha(new SpMatrix<T>());
   int n = X->m();
   int M = X->n();
   int nD = D->m();
@@ -239,12 +240,12 @@ SpMatrix<T> *_lassoWeighted(Matrix<T> *X, Matrix<T> *D,Matrix<T> *W,
     throw std::runtime_error("lassoWeighted : inconsistent dimensions of matrix W");
 
   lassoWeight((Matrix<T> &)(*X),(Matrix<T> &)(*D),(Matrix<T> &)(*W),(SpMatrix<T> &)(*alpha),L,constraint,mode,pos,numThreads);
-  return alpha;
+  return alpha.release();
 }
 
 template <typename T>
 SpMatrix<T> *_omp(Matrix<T> *X,Matrix<T> *D,Matrix<T> **path,bool return_reg_path,bool given_L,Vector<int>*L,bool given_eps,Vector<T>*eps,bool given_Lambda,Vector<T>*Lambda,const int numThreads){
-  SpMatrix<T> *alpha = new SpMatrix<T>();
+  std::unique_ptr<SpMatrix<T>> alpha(new SpMatrix<T>());
     int n = X->m();
     int nD = D->m();
     int K = D->n();
@@ -266,15 +267,16 @@ SpMatrix<T> *_omp(Matrix<T> *X,Matrix<T> *D,Matrix<T> **path,bool return_reg_pat
       pL = &scalar_L;
     else if (sizeL > 1)
       vecL = true;
-    if(! given_eps) {
-      T scalar_eps = 0.;
+    // scalar defaults must outlive the ompursuit call below
+    T scalar_eps = 0.;
+    T scalar_Lambda = 0.;
+    if(! given_eps)
       pE = &scalar_eps;
-    } else if (sizeE > 1)
+    else if (sizeE > 1)
       vecEps = true;
-    if(! given_Lambda) {
-      T scalar_Lambda = 0.;
+    if(! given_Lambda)
       pLambda = &scalar_Lambda;
-    } else if(sizeLambda > 1)
+    else if(sizeLambda > 1)
       vecLambda = true;
     if(return_reg_path) {
       *path = new Matrix<T>(K,scalar_L);
@@ -284,12 +286,12 @@ SpMatrix<T> *_omp(Matrix<T> *X,Matrix<T> *D,Matrix<T> **path,bool return_reg_pat
       *path = NULL;
       ompursuit((Matrix<T> &)(*X),(Matrix<T> &)(*D),(SpMatrix<T> &)(*alpha),pL,pE,pLambda,vecL,vecEps,vecLambda,numThreads);
     }
-    return alpha;
+    return alpha.release();
 }
 
 template <typename T>
 SpMatrix<T> *_ompMask(Matrix<T> *X,Matrix<T> *D,Matrix<bool> *B,Matrix<T> **path,bool return_reg_path,bool given_L,Vector<int>*L,bool given_eps,Vector<T>*eps,bool given_Lambda,Vector<T>*Lambda,const int numThreads){
-  SpMatrix<T> *alpha = new SpMatrix<T>();
+  std::unique_ptr<SpMatrix<T>> alpha(new SpMatrix<T>());
     int n = X->m();
     int M = X->n();
     int nD = D->m();
@@ -316,15 +318,16 @@ SpMatrix<T> *_ompMask(Matrix<T> *X,Matrix<T> *D,Matrix<bool> *B,Matrix<T> **path
       pL = &scalar_L;
     else if (sizeL > 1)
       vecL = true;
-    if(! given_eps) {
-      T scalar_eps = 0.;
+    // scalar defaults must outlive the ompursuit call below
+    T scalar_eps = 0.;
+    T scalar_Lambda = 0.;
+    if(! given_eps)
       pE = &scalar_eps;
-    } else if (sizeE > 1)
+    else if (sizeE > 1)
       vecEps = true;
-    if(! given_Lambda) {
-      T scalar_Lambda = 0.;
+    if(! given_Lambda)
       pLambda = &scalar_Lambda;
-    } else if(sizeLambda > 1)
+    else if(sizeLambda > 1)
       vecLambda = true;
     if(return_reg_path) {
       *path = new Matrix<T>(K,scalar_L);
@@ -334,8 +337,22 @@ SpMatrix<T> *_ompMask(Matrix<T> *X,Matrix<T> *D,Matrix<bool> *B,Matrix<T> **path
       *path = NULL;
       omp_mask((Matrix<T> &)(*X),(Matrix<T> &)(*D),(SpMatrix<T> &)(*alpha),(Matrix<bool> &)(*B),pL,pE,pLambda,vecL,vecEps,vecLambda,numThreads);
     }
-    return alpha;
+    return alpha.release();
 }
+// Checks group start indices: non-empty, start at 0, strictly increasing, < M.
+static inline void check_groups(const char* fname, const int* g, int Ng, int M) {
+  const std::string f(fname);
+  if (Ng <= 0)
+    throw std::runtime_error(f + " : the list of groups is empty");
+  if (g[0] != 0)
+    throw std::runtime_error(f + " : first group index should be zero");
+  for (int i = 1; i<Ng; ++i)
+    if (g[i] <= g[i-1])
+      throw std::runtime_error(f + " : group indices should be strictly increasing");
+  if (g[Ng-1] >= M)
+    throw std::runtime_error(f + " : size of groups is not consistent with X");
+}
+
 template <typename T>
 SpMatrix<T> *_cd(Matrix<T> *X,Matrix<T> *D,SpMatrix<T>*alpha,T lambda1, constraint_type mode, int itermax, T tol,int numThreads){
   int n = X->m();
@@ -348,68 +365,59 @@ SpMatrix<T> *_cd(Matrix<T> *X,Matrix<T> *D,SpMatrix<T>*alpha,T lambda1, constrai
   int Ma = alpha->n();
   if (Ma != M || Ka != K)
     throw std::runtime_error("cd : incompatible X D A0 matrices dimensions");
-  SpMatrix<T> *alpha0 = new SpMatrix<T>();
+  std::unique_ptr<SpMatrix<T>> alpha0(new SpMatrix<T>());
   alpha0->copy((SpMatrix<T> &)(*alpha));
-  ist((Matrix<T> &)(*X),(Matrix<T> &)(*D),(SpMatrix<T> &)(*alpha0),lambda1,mode,itermax,tol,numThreads);
-  return alpha0;
+  ist((Matrix<T> &)(*X),(Matrix<T> &)(*D),*alpha0,lambda1,mode,itermax,tol,numThreads);
+  return alpha0.release();
 }
 
 template <typename T>
 SpMatrix<T> *_somp(Matrix<T> *X,Matrix<T> *D,Vector<int> *groups,int LL, T eps, int numThreads){
-  int *list_groups = groups->rawX();
-  int Ng = groups->n();
-  int n = X->m();
-  int M = X->n();
-  int nD = D->m();
+  const int *list_groups = groups->rawX();
+  const int Ng = groups->n();
+  const int n = X->m();
+  const int M = X->n();
   T *prX = X->rawX();
-  if (nD != n) throw std::runtime_error("_somp : wrong size for argument 2");
-  int K = D->n();
-  Matrix<T>* Y = new Matrix<T>[Ng];
-  if (list_groups[0] != 0)
-    throw std::runtime_error("somp : First group index should be zero");
-  for (int i = 0; i<Ng-1; ++i) {
-    if (list_groups[i] >= M)
-      throw std::runtime_error("Size of groups is not consistent");
-    if (list_groups[i] >= list_groups[i+1])
-      throw std::runtime_error("Group indices should be a strictly non-decreasing sequence");
-    Y[i].setData(prX+list_groups[i]*n,n,list_groups[i+1]-list_groups[i]);
+  if (D->m() != n) throw std::runtime_error("somp : wrong size for argument 2");
+  const int K = D->n();
+  check_groups("somp", list_groups, Ng, M);
+  std::unique_ptr<Matrix<T>[]> Y(new Matrix<T>[Ng]);
+  for (int i = 0; i<Ng; ++i) {
+    const int end = i+1 < Ng ? list_groups[i+1] : M;
+    Y[i].setData(prX+static_cast<size_t>(list_groups[i])*n,n,end-list_groups[i]);
   }
-  Y[Ng-1].setData(prX+list_groups[Ng-1]*n,n,M-list_groups[Ng-1]);
-  SpMatrix<T>* spAlpha = new SpMatrix<T>[Ng];
+  std::unique_ptr<SpMatrix<T>[]> spAlpha(new SpMatrix<T>[Ng]);
+  somp(Y.get(),(Matrix<T> &)(*D),spAlpha.get(),Ng,LL,eps,numThreads);
 
-  somp(Y,(Matrix<T> &)(*D),spAlpha,Ng,LL,eps,numThreads);
-  int nzmax=0;
-   for (int i = 0; i<Ng; ++i) {
-     nzmax += spAlpha[i].nzmax();
-   }
-  SpMatrix<T> *alpha = new SpMatrix<T>(K,M,nzmax);
+  // somp leaves a group untouched (0 columns) when it exits early, e.g.
+  // L <= 0: those signals get empty columns.
+  INTM nzmax = 0;
+  for (int i = 0; i<Ng; ++i)
+    if (spAlpha[i].n() == Y[i].n()) nzmax += spAlpha[i].pB()[spAlpha[i].n()];
+  std::unique_ptr<SpMatrix<T>> alpha(new SpMatrix<T>(K,M,nzmax));
   T *Pr = alpha->v();
-  int *Ir = alpha->r();
-  int *Jc = alpha->pB();
-     int count=0;
-   int countcol=0;
-   int offset=0;
-   for (int i = 0; i<Ng; ++i) {
-     const T* v = spAlpha[i].v();
-     const int* r = spAlpha[i].r();
-     const int* pB = spAlpha[i].pB();
-     int nn = spAlpha[i].n();
-     nzmax = spAlpha[i].nzmax();
-     if (nn != 0) {
-       for (int j = 0; j<pB[nn]; ++j) {
-	 Pr[count]=static_cast<T>(v[j]);
-	 Ir[count++]=static_cast<mwSize>(r[j]);
-       }
-       for (int j = 0; j<=nn; ++j)
-	 Jc[countcol++]=static_cast<mwSize>(offset+pB[j]);
-       --countcol;
-       offset = Jc[countcol];
-     }
-   }
-   delete[] Y;
-   delete[] spAlpha;
-   return alpha;
+  INTM *Ir = alpha->r();
+  INTM *Jc = alpha->pB();
+  INTM count = 0;
+  int col = 0;
+  Jc[0] = 0;
+  for (int i = 0; i<Ng; ++i) {
+    SpMatrix<T>& s = spAlpha[i];
+    const int Mi = Y[i].n();
+    const bool filled = s.n() == Mi;
+    for (int j = 0; j<Mi; ++j) {
+      if (filled) {
+        for (INTM k = s.pB()[j]; k<s.pB()[j+1]; ++k) {
+          Pr[count] = s.v()[k];
+          Ir[count++] = s.r()[k];
+        }
+      }
+      Jc[++col] = count;
+    }
+  }
+  return alpha.release();
 }
+
 template <typename T>
 void _l1L2BCD(Matrix<T> *X,Matrix<T> *D,Matrix<T>*alpha0,Vector<int> *groups,T lambda1, constraint_type mode,int itermax,T tol,int numThreads){
   int n = X->m();
@@ -424,34 +432,23 @@ void _l1L2BCD(Matrix<T> *X,Matrix<T> *D,Matrix<T>*alpha0,Vector<int> *groups,T l
   int Ma = alpha0->n();
   if (Ma != M || Ka != K)
     throw std::runtime_error("l1L2BCD : wrong size for argument 3");
-  int Ng = groups->n();
-  int *list_groups = groups->rawX();
-  Matrix<T>* Y = new Matrix<T>[Ng];
-  Matrix<T>* alpha = new Matrix<T>[Ng];
-  if (list_groups[0] != 0)
-    throw std::runtime_error("l1L2BCD : First group index should be zero");
-  for (int i = 0; i<Ng-1; ++i) {
-    if (list_groups[i] >= M)
-      throw std::runtime_error("l1L2BCD : size of groups is not consistent");
-    if (list_groups[i] >= list_groups[i+1])
-      throw std::runtime_error("l1L2BCD : group indices should be a strictly non-decreasing sequence");
-    Y[i].setData(prX+list_groups[i]*n,n,list_groups[i+1]-list_groups[i]);
-    alpha[i].setData(pr_alpha+list_groups[i]*K,K,list_groups[i+1]-list_groups[i]);
+  const int Ng = groups->n();
+  const int *list_groups = groups->rawX();
+  check_groups("l1L2BCD", list_groups, Ng, M);
+  std::unique_ptr<Matrix<T>[]> Y(new Matrix<T>[Ng]);
+  std::unique_ptr<Matrix<T>[]> alpha(new Matrix<T>[Ng]);
+  for (int i = 0; i<Ng; ++i) {
+    const int start = list_groups[i];
+    const int Mi = (i+1 < Ng ? list_groups[i+1] : M) - start;
+    Y[i].setData(prX+static_cast<size_t>(start)*n,n,Mi);
+    alpha[i].setData(pr_alpha+static_cast<size_t>(start)*K,K,Mi);
   }
-  Y[Ng-1].setData(prX+list_groups[Ng-1]*n,n,M-list_groups[Ng-1]);
-  alpha[Ng-1].setData(pr_alpha+list_groups[Ng-1]*K,K,M-list_groups[Ng-1]);
-  ist_groupLasso<T>(Y,(Matrix<T> &)(*D),alpha,Ng,lambda1,mode,itermax,tol,numThreads);
-  delete[] (Y);
-  delete[](alpha);
+  ist_groupLasso<T>(Y.get(),(Matrix<T> &)(*D),alpha.get(),Ng,lambda1,mode,itermax,tol,numThreads);
 }
 
 /* end decomp */
 
 /* from prox */
-#ifdef SWIGPYTHON
-#include <Python.h>
-#include <numpy/arrayobject.h>
-#endif
 template<typename T>
 Matrix<T> *_fistaFlat(Matrix<T> *X,AbstractMatrixB<T> *D,Matrix<T> *alpha0,
 	     Matrix<T> *alpha,

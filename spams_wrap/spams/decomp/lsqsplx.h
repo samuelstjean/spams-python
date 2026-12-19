@@ -30,6 +30,7 @@
 #ifndef LSQSPLX_H
 #define LSQSPLX_H
 
+#include <limits>
 #include <utils.h>
 #include "projsplx.h"
 
@@ -195,6 +196,9 @@ void activeSet(const Matrix<T>& M, const Vector<T>& b, Vector<T>& xCurr, const T
    Vector<T> UAiB(L);
    T* const pr_UAiB = UAiB.rawX();
    // main loop active set
+   // x lies on the simplex: a step below this is rounding noise. 1e-10 as
+   // before for double; float32 never gets there and looped up to 100*p times.
+   const T stepTol = MAX(T(1e-10), T(100)*std::numeric_limits<T>::epsilon());
    int iter = 0;
    while(iter <= 100*p) {
       ++iter;
@@ -233,7 +237,7 @@ void activeSet(const Matrix<T>& M, const Vector<T>& b, Vector<T>& xCurr, const T
          if(ABS(PRed[i])>maxPRed)
             maxPRed = ABS(PRed[i]);
       }
-      if(maxPRed < 1e-10) {
+      if(maxPRed < stepTol) {
          // P = 0, no advance possible
          bool isOpt = true;
          T lamMin = -epsilon;
@@ -445,6 +449,9 @@ void activeSetS(const Matrix<T>& M, const Vector<T>& b, Vector<T>& xCurr, const 
    Vector<T> UAiB(L);
    T* const pr_UAiB = UAiB.rawX();
    // main loop active set
+   // x lies on the simplex: a step below this is rounding noise. 1e-10 as
+   // before for double; float32 never gets there and looped up to 100*p times.
+   const T stepTol = MAX(T(1e-10), T(100)*std::numeric_limits<T>::epsilon());
    int iter = 0;
    while(iter <= 100*p) {
       ++iter;
@@ -480,7 +487,7 @@ void activeSetS(const Matrix<T>& M, const Vector<T>& b, Vector<T>& xCurr, const 
          if(ABS(PRed[i])>maxPRed)
             maxPRed = ABS(PRed[i]);
       }
-      if(maxPRed < 1e-10) {
+      if(maxPRed < stepTol) {
          // P = 0, no advance possible
          bool isOpt = true;
          T lamMin = -epsilon;

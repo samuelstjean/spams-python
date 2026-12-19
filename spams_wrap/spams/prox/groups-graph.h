@@ -167,10 +167,11 @@ intlist(string s) {
 
   std::istringstream is(s);
   int i;
-  while(1) {
-    is >> i;
+  while(is >> i)
     result->push_back(i);
-    if(is.eof()) break;
+  if(! is.eof()) {
+    delete result;
+    throw std::runtime_error("Bad integer list <" + s + ">");
   }
   return result;
 }
@@ -203,16 +204,15 @@ std::vector<StructNodeElem<T> *> *_groupStructOfString(const char *data){
   std::istringstream is(data);
   std::vector<StructNodeElem<T> *> *gstruct = new std::vector<StructNodeElem<T> *>;
 
-  char buffer[1024];
-  while(! is.eof()) {
-    is.getline(buffer,1024);
-    //  while(fgets(buffer,1024,f) != NULL) {
-    if(buffer[0] == '#' || buffer[0] == 0) continue;
+  std::string line;
+  try {
+  while(std::getline(is, line)) {
+    if(line.empty() || line[0] == '#') continue;
+    std::vector<char> buffer(line.begin(), line.end());
+    buffer.push_back(0);
     std::vector<string> lst;
-    if(parse_line(buffer,lst) < 0) {
-      char tmp[1024];
-   //   snprintf(tmp,1024,"Bad inode line <%s>\n",buffer);
-      throw std::runtime_error(tmp);
+    if(parse_line(buffer.data(),lst) < 0) {
+      throw std::runtime_error("Bad inode line <" + line + ">");
     }
     int inode = atoi(lst[0].c_str());
     T weight = (lst[1].size() > 0) ? static_cast<T>(atof(lst[1].c_str())) : 1.;
@@ -220,6 +220,10 @@ std::vector<StructNodeElem<T> *> *_groupStructOfString(const char *data){
     std::vector<int> *children = intlist(lst[3]);
     StructNodeElem<T> *node = new StructNodeElem<T>(inode,weight,vars,children);
     gstruct->push_back(node);
+  }
+  } catch (...) {
+    del_gstruct(gstruct);
+    throw;
   }
   return gstruct;
 }
