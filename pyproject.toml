@@ -45,8 +45,10 @@ test-command = "pytest {package} --verbose"
 # from Intel Haswell and AMD Zen on. DYNAMIC_ARCH picks the kernels of the CPU at
 # runtime (AVX2 for Haswell and Zen, AVX512 for the others); the other options
 # follow OpenBLAS's recommendations for redistributed builds (docs/distributing.md).
-# NUM_THREADS=128, as conda-forge: OpenBLAS sizes its buffers for 2 x NUM_THREADS
-# threads calling it at once, which SPAMS's OpenMP threads can reach on large servers.
+# NUM_THREADS=64, the usual choice (OpenBLAS's own releases, NumPy): at most 64
+# threads per BLAS call, and buffers for 128 threads calling OpenBLAS at once
+# (beyond that, OpenBLAS warns and adds more). Its default, the core count of the
+# build machine, would limit the wheels to the CI's.
 #
 # SPAMS and OpenBLAS must use the same OpenMP runtime, so that OpenBLAS sees the
 # parallel regions of SPAMS and stays single-threaded inside them: GCC's libgomp
@@ -66,7 +68,7 @@ before-all = [
   "echo \"${OPENBLAS_SHA256:?}  /tmp/openblas.tar.gz\" | sha256sum -c -",
   "tar -xzf /tmp/openblas.tar.gz -C /tmp",
   "cd /tmp/OpenBLAS-${OPENBLAS_VERSION}",
-  "FLAGS='DYNAMIC_ARCH=1 TARGET=HASWELL BINARY=64 USE_OPENMP=1 NUM_THREADS=128 NO_AFFINITY=1 CONSISTENT_FPCSR=1 BUILD_SINGLE=1 BUILD_DOUBLE=1 NO_LAPACKE=1 BUILD_LAPACK_DEPRECATED=0'",
+  "FLAGS='DYNAMIC_ARCH=1 TARGET=HASWELL BINARY=64 USE_OPENMP=1 NUM_THREADS=64 NO_AFFINITY=1 CONSISTENT_FPCSR=1 BUILD_SINGLE=1 BUILD_DOUBLE=1 NO_LAPACKE=1 BUILD_LAPACK_DEPRECATED=0'",
   "make -j$(nproc) $FLAGS DYNAMIC_LIST='HASWELL ZEN SKYLAKEX COOPERLAKE SAPPHIRERAPIDS'",
   "make $FLAGS DYNAMIC_LIST='HASWELL ZEN SKYLAKEX COOPERLAKE SAPPHIRERAPIDS' PREFIX=/opt/openblas install",
 ]
@@ -91,7 +93,7 @@ before-all = [
   # which clang-cl builds OpenBLAS (and SPAMS), for the log
   "where clang-cl",
   "clang-cl --version",
-  'cmake -S OpenBLAS-%OPENBLAS_VERSION% -B openblas-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_C_FLAGS=-w -DCMAKE_MT=mt -DCMAKE_INSTALL_PREFIX=%CD%\openblas -DBUILD_SHARED_LIBS=ON -DNOFORTRAN=1 -DC_LAPACK=1 -DDYNAMIC_ARCH=ON -DTARGET=HASWELL "-DDYNAMIC_LIST=HASWELL;ZEN;SKYLAKEX;COOPERLAKE;SAPPHIRERAPIDS" -DUSE_OPENMP=1 "-DOpenMP_ROOT=C:\Program Files\LLVM" -DNUM_THREADS=128 -DCONSISTENT_FPCSR=1 -DBUILD_SINGLE=1 -DBUILD_DOUBLE=1 -DNO_LAPACKE=1 -DBUILD_LAPACK_DEPRECATED=OFF',
+  'cmake -S OpenBLAS-%OPENBLAS_VERSION% -B openblas-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_C_FLAGS=-w -DCMAKE_MT=mt -DCMAKE_INSTALL_PREFIX=%CD%\openblas -DBUILD_SHARED_LIBS=ON -DNOFORTRAN=1 -DC_LAPACK=1 -DDYNAMIC_ARCH=ON -DTARGET=HASWELL "-DDYNAMIC_LIST=HASWELL;ZEN;SKYLAKEX;COOPERLAKE;SAPPHIRERAPIDS" -DUSE_OPENMP=1 "-DOpenMP_ROOT=C:\Program Files\LLVM" -DNUM_THREADS=64 -DCONSISTENT_FPCSR=1 -DBUILD_SINGLE=1 -DBUILD_DOUBLE=1 -DNO_LAPACKE=1 -DBUILD_LAPACK_DEPRECATED=OFF',
   # the library first: any build failure stops here
   "cmake --build openblas-build --target openblas_shared",
   # then its tests, all but openblas_utest: built with clang-cl, it comes from a single
