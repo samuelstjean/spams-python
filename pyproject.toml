@@ -33,11 +33,7 @@ limited-api = true
 skip = "*-musllinux_*"
 archs = "auto64"
 
-# TEMPORARY diagnostic of the fistaTree crash: print the CPU target OpenBLAS picks
-# by default (OPENBLAS_VERBOSE=2), then run the tests on its Haswell kernels, as
-# tested locally without crash. Remove both once understood.
-before-test = """pip install pytest && python -c "import os; os.environ['OPENBLAS_VERBOSE'] = '2'; os.environ.pop('OPENBLAS_CORETYPE', None); import spams" """
-test-environment = { OPENBLAS_VERBOSE = "2", OPENBLAS_CORETYPE = "HASWELL" }
+before-test = "pip install pytest"
 test-extras = "test"
 test-command = "pytest {package} --verbose"
 
@@ -47,8 +43,10 @@ test-command = "pytest {package} --verbose"
 # unit tests; ctest the CBLAS and unit tests). Only what SPAMS uses is built: real
 # single and double precision BLAS, CBLAS and LAPACK, no LAPACKE, for x86_64 CPUs
 # from Intel Haswell and AMD Zen on. DYNAMIC_ARCH picks the kernels of the CPU at
-# runtime (AVX2 for Haswell and Zen, AVX512 for the others); the other options
-# follow OpenBLAS's recommendations for redistributed builds (docs/distributing.md).
+# runtime among those of DYNAMIC_LIST: AVX2 for Haswell and Zen, which CPUs with
+# AVX512 use too. OpenBLAS 0.3.34's AVX512 kernels are the likely cause of crashes of
+# test_fistaTree on the CI runners (never seen with the AVX2 kernels), and bring
+# little to SPAMS's mostly small, memory bound products. The other options follow OpenBLAS's recommendations for redistributed builds (docs/distributing.md).
 # NUM_THREADS=64, the usual choice (OpenBLAS's own releases, NumPy): at most 64
 # threads per BLAS call, and buffers for 128 threads calling OpenBLAS at once
 # (beyond that, OpenBLAS warns and adds more). Its default, the core count of the
@@ -73,8 +71,8 @@ before-all = [
   "tar -xzf /tmp/openblas.tar.gz -C /tmp",
   "cd /tmp/OpenBLAS-${OPENBLAS_VERSION}",
   "FLAGS='DYNAMIC_ARCH=1 TARGET=HASWELL BINARY=64 USE_OPENMP=1 NUM_THREADS=64 NO_AFFINITY=1 CONSISTENT_FPCSR=1 BUILD_SINGLE=1 BUILD_DOUBLE=1 NO_LAPACKE=1 BUILD_LAPACK_DEPRECATED=0'",
-  "make -j$(nproc) $FLAGS DYNAMIC_LIST='HASWELL ZEN SKYLAKEX COOPERLAKE SAPPHIRERAPIDS'",
-  "make $FLAGS DYNAMIC_LIST='HASWELL ZEN SKYLAKEX COOPERLAKE SAPPHIRERAPIDS' PREFIX=/opt/openblas install",
+  "make -j$(nproc) $FLAGS DYNAMIC_LIST='HASWELL ZEN'",
+  "make $FLAGS DYNAMIC_LIST='HASWELL ZEN' PREFIX=/opt/openblas install",
 ]
 environment = { PKG_CONFIG_PATH = "/opt/openblas/lib/pkgconfig", LD_LIBRARY_PATH = "/opt/openblas/lib:$LD_LIBRARY_PATH" }
 config-settings = { "setup-args" = "-Dcpu_baseline=x86-64-v3" }
@@ -97,7 +95,7 @@ before-all = [
   # which clang-cl builds OpenBLAS (and SPAMS), for the log
   "where clang-cl",
   "clang-cl --version",
-  'cmake -S OpenBLAS-%OPENBLAS_VERSION% -B openblas-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_C_FLAGS=-w -DCMAKE_MT=mt -DCMAKE_INSTALL_PREFIX=%CD%\openblas -DBUILD_SHARED_LIBS=ON -DNOFORTRAN=1 -DC_LAPACK=1 -DDYNAMIC_ARCH=ON -DTARGET=HASWELL "-DDYNAMIC_LIST=HASWELL;ZEN;SKYLAKEX;COOPERLAKE;SAPPHIRERAPIDS" -DUSE_OPENMP=1 "-DOpenMP_ROOT=C:\Program Files\LLVM" -DNUM_THREADS=64 -DCONSISTENT_FPCSR=1 -DBUILD_SINGLE=1 -DBUILD_DOUBLE=1 -DNO_LAPACKE=1 -DBUILD_LAPACK_DEPRECATED=OFF',
+  'cmake -S OpenBLAS-%OPENBLAS_VERSION% -B openblas-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_C_FLAGS=-w -DCMAKE_MT=mt -DCMAKE_INSTALL_PREFIX=%CD%\openblas -DBUILD_SHARED_LIBS=ON -DNOFORTRAN=1 -DC_LAPACK=1 -DDYNAMIC_ARCH=ON -DTARGET=HASWELL "-DDYNAMIC_LIST=HASWELL;ZEN" -DUSE_OPENMP=1 "-DOpenMP_ROOT=C:\Program Files\LLVM" -DNUM_THREADS=64 -DCONSISTENT_FPCSR=1 -DBUILD_SINGLE=1 -DBUILD_DOUBLE=1 -DNO_LAPACKE=1 -DBUILD_LAPACK_DEPRECATED=OFF',
   # the library first: any build failure stops here
   "cmake --build openblas-build --target openblas_shared",
   # then its tests, all but openblas_utest: built with clang-cl, it comes from a single
