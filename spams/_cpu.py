@@ -7,6 +7,7 @@ raises an ImportError instead. The instruction set comes from the meson option
 cpu_baseline, recorded in the generated module _cpu_baseline at build time.
 """
 
+import importlib
 from collections.abc import Mapping
 
 # The x86-64-v3 instructions numpy reports. It does not report BMI1, BMI2,
@@ -15,15 +16,17 @@ REQUIRED = {'x86-64-v3': ('AVX', 'AVX2', 'FMA3', 'F16C')}
 
 
 def cpu_features() -> Mapping[str, bool] | None:
-    """The CPU features numpy detected at runtime, or None if numpy does not expose them."""
-    try:
-        from numpy._core._multiarray_umath import __cpu_features__  # numpy >= 2
-    except ImportError:
+    """The CPU features numpy detected at runtime, or None if numpy does not expose them.
+
+    They are in a private module of numpy, imported by name: it has no type stubs.
+    """
+    for module in ('numpy._core._multiarray_umath',  # numpy >= 2
+                   'numpy.core._multiarray_umath'):  # numpy 1.26
         try:
-            from numpy.core._multiarray_umath import __cpu_features__  # numpy 1.26
-        except ImportError:
-            return None
-    return dict(__cpu_features__)
+            return dict(importlib.import_module(module).__cpu_features__)
+        except (ImportError, AttributeError):
+            pass
+    return None
 
 
 def build_baseline() -> str:

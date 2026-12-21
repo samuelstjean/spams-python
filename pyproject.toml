@@ -93,7 +93,7 @@ before-all = [
   "clang-cl --version",
   'cmake -S OpenBLAS-%OPENBLAS_VERSION% -B openblas-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_C_FLAGS=-w -DCMAKE_MT=mt -DCMAKE_INSTALL_PREFIX=%CD%\openblas -DBUILD_SHARED_LIBS=ON -DNOFORTRAN=1 -DC_LAPACK=1 -DDYNAMIC_ARCH=ON -DTARGET=HASWELL "-DDYNAMIC_LIST=HASWELL;ZEN;SKYLAKEX;COOPERLAKE;SAPPHIRERAPIDS" -DUSE_OPENMP=1 "-DOpenMP_ROOT=C:\Program Files\LLVM" -DNUM_THREADS=128 -DCONSISTENT_FPCSR=1 -DBUILD_SINGLE=1 -DBUILD_DOUBLE=1 -DNO_LAPACKE=1 -DBUILD_LAPACK_DEPRECATED=OFF',
   # the library first: any build failure stops here
-  "cmake --build openblas-build --target openblas",
+  "cmake --build openblas-build --target openblas_shared",
   # then its tests, all but openblas_utest: built with clang-cl, it comes from a single
   # file (utest/utest_main2.c) that also tests the complex functions, which are not
   # built, so it can not link. -k 0 builds the other tests anyway; any of them missing
