@@ -37,18 +37,72 @@ before-test = "pip install pytest"
 test-extras = "test"
 test-command = "pytest {package} --verbose"
 
-[tool.cibuildwheel.linux]
-before-build = "dnf install openblas-openmp openblas-devel -y"
-
+# OpenBLAS is built by before-all, once per platform, in version $OPENBLAS_VERSION
+# (set in the CI workflow with the SHA256 of its source, $OPENBLAS_SHA256, checked
+# before building), with OpenMP, and tested (make runs the BLAS, CBLAS and
+# unit tests; ctest the CBLAS and unit tests). Only what SPAMS uses is built: real
+# single and double precision BLAS, CBLAS and LAPACK, no LAPACKE, for x86_64 CPUs
+# from Intel Haswell and AMD Zen on. DYNAMIC_ARCH picks the kernels of the CPU at
+# runtime (AVX2 for Haswell and Zen, AVX512 for the others); the other options
+# follow OpenBLAS's recommendations for redistributed builds (docs/distributing.md).
+# NUM_THREADS=128, as conda-forge: OpenBLAS sizes its buffers for 2 x NUM_THREADS
+# threads calling it at once, which SPAMS's OpenMP threads can reach on large servers.
+#
 # SPAMS and OpenBLAS must use the same OpenMP runtime, so that OpenBLAS sees the
-# parallel regions of SPAMS and stays single-threaded inside them. MSVC only
-# offers its own runtime (vcomp), so SPAMS is compiled with clang-cl (preinstalled
-# on the GitHub runners) against LLVM's libomp, the runtime of conda-forge's
-# OpenMP build of OpenBLAS. The wheel then bundles a single libomp DLL.
+# parallel regions of SPAMS and stays single-threaded inside them: GCC's libgomp
+# on Linux, LLVM's libomp on Windows.
+#
+# SPAMS is compiled for the same CPUs, on top of the -O3 of meson's release build,
+# with the meson option cpu_baseline=x86-64-v3 (AVX2, FMA, BMI2; see meson.build):
+# importing it then raises an ImportError on older CPUs instead of crashing. No
+# -ffast-math: SPAMS checks for NaN and infinities.
+
+# before-all runs in the manylinux container, so OpenBLAS runs wherever the wheels do
+[tool.cibuildwheel.linux]
+manylinux-x86_64-image = "manylinux_2_28"
+environment-pass = ["OPENBLAS_VERSION", "OPENBLAS_SHA256"]
+before-all = [
+  "curl -sSfL -o /tmp/openblas.tar.gz https://github.com/OpenMathLib/OpenBLAS/releases/download/v${OPENBLAS_VERSION:?}/OpenBLAS-${OPENBLAS_VERSION}.tar.gz",
+  "echo \"${OPENBLAS_SHA256:?}  /tmp/openblas.tar.gz\" | sha256sum -c -",
+  "tar -xzf /tmp/openblas.tar.gz -C /tmp",
+  "cd /tmp/OpenBLAS-${OPENBLAS_VERSION}",
+  "FLAGS='DYNAMIC_ARCH=1 TARGET=HASWELL BINARY=64 USE_OPENMP=1 NUM_THREADS=128 NO_AFFINITY=1 CONSISTENT_FPCSR=1 BUILD_SINGLE=1 BUILD_DOUBLE=1 NO_LAPACKE=1 BUILD_LAPACK_DEPRECATED=0'",
+  "make -j$(nproc) $FLAGS DYNAMIC_LIST='HASWELL ZEN SKYLAKEX COOPERLAKE SAPPHIRERAPIDS'",
+  "make $FLAGS DYNAMIC_LIST='HASWELL ZEN SKYLAKEX COOPERLAKE SAPPHIRERAPIDS' PREFIX=/opt/openblas install",
+]
+environment = { PKG_CONFIG_PATH = "/opt/openblas/lib/pkgconfig", LD_LIBRARY_PATH = "/opt/openblas/lib:$LD_LIBRARY_PATH" }
+config-settings = { "setup-args" = "-Dcpu_baseline=x86-64-v3" }
+
+# OpenBLAS and SPAMS are compiled with clang-cl, as in OpenBLAS's own CI job with
+# clang-cl (Windows_clang_cmake), with the OpenMP runtime (libomp) of LLVM,
+# preinstalled on the GitHub runners in C:\Program Files\LLVM: MSVC's own
+# compiler can not build OpenBLAS's optimized kernels, and only offers its own
+# OpenMP runtime (vcomp). The wheel then bundles a single libomp DLL. OpenBLAS is
+# built in the MSVC environment set by vcvars64 (linker, C runtime, CMake, Ninja),
+# without Fortran: LAPACK comes from OpenBLAS's C translation of it.
 [tool.cibuildwheel.windows]
-before-build = "clang-cl --version && conda install -y libblas=*=*openblas blas=*=*openblas libopenblas=*=*openmp* llvm-openmp pkgconfig"
-config-settings = { "setup-args" = "--vsenv" }
-repair-wheel-command = "delvewheel repair -w {dest_dir} {wheel} --add-path C:\\Miniconda\\envs\\openblas\\Library\\bin"
+before-all = [
+  "choco install -y --no-progress pkgconfiglite",
+  "curl -sSfL -o openblas.tar.gz https://github.com/OpenMathLib/OpenBLAS/releases/download/v%OPENBLAS_VERSION%/OpenBLAS-%OPENBLAS_VERSION%.tar.gz",
+  # fails unless the SHA256 matches (findstr /x: the whole line, /i: any case)
+  "certutil -hashfile openblas.tar.gz SHA256 | findstr /i /x %OPENBLAS_SHA256%",
+  "tar -xzf openblas.tar.gz",
+  'for /f "usebackq delims=" %i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%i\VC\Auxiliary\Build\vcvars64.bat"',
+  # which clang-cl builds OpenBLAS (and SPAMS), for the log
+  "where clang-cl",
+  "clang-cl --version",
+  'cmake -S OpenBLAS-%OPENBLAS_VERSION% -B openblas-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_C_FLAGS=-w -DCMAKE_MT=mt -DCMAKE_INSTALL_PREFIX=%CD%\openblas -DBUILD_SHARED_LIBS=ON -DNOFORTRAN=1 -DC_LAPACK=1 -DDYNAMIC_ARCH=ON -DTARGET=HASWELL "-DDYNAMIC_LIST=HASWELL;ZEN;SKYLAKEX;COOPERLAKE;SAPPHIRERAPIDS" -DUSE_OPENMP=1 "-DOpenMP_ROOT=C:\Program Files\LLVM" -DNUM_THREADS=128 -DCONSISTENT_FPCSR=1 -DBUILD_SINGLE=1 -DBUILD_DOUBLE=1 -DNO_LAPACKE=1 -DBUILD_LAPACK_DEPRECATED=OFF',
+  "cmake --build openblas-build",
+  "ctest --test-dir openblas-build --output-on-failure -j %NUMBER_OF_PROCESSORS%",
+  "cmake --install openblas-build",
+  # fails unless OpenBLAS uses LLVM's libomp
+  "dumpbin /dependents openblas\\bin\\openblas.dll | findstr /i libomp.dll",
+  # libomp beside OpenBLAS for delvewheel, and its import library for SPAMS
+  'copy "C:\Program Files\LLVM\bin\libomp.dll" openblas\bin\',
+  'copy "C:\Program Files\LLVM\lib\libomp.lib" openblas\lib\',
+]
+config-settings = { "setup-args" = ["--vsenv", "-Dcpu_baseline=x86-64-v3"] }
+repair-wheel-command = "delvewheel repair -w {dest_dir} {wheel} --add-path openblas\\bin"
 
 [tool.cibuildwheel.windows.environment]
 CC = "clang-cl"
@@ -56,9 +110,9 @@ CXX = "clang-cl"
 # The runner's MSVC STL may demand a newer clang than the LLVM preinstalled
 # beside it (e.g. STL 14.52 wants clang 22, the runner ships clang 20): skip that check.
 CXXFLAGS = "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
-PKG_CONFIG_PATH = "C:\\Miniconda\\envs\\openblas\\Library\\lib\\pkgconfig;$PKG_CONFIG_PATH"
+PKG_CONFIG_PATH = "$GITHUB_WORKSPACE\\openblas\\lib\\pkgconfig"
 # where the linker finds libomp.lib
-LIB = "C:\\Miniconda\\envs\\openblas\\Library\\lib;$LIB"
+LIB = "$GITHUB_WORKSPACE\\openblas\\lib;$LIB"
 
 # Apple silicon only (no Intel Macs). BLAS/LAPACK come from Apple's Accelerate.
 [tool.cibuildwheel.macos]

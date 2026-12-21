@@ -1,0 +1,4 @@
+# x86-64-v3: compile for x86_64 CPUs from Intel Haswell and AMD Zen on (AVX2, FMA,
+# BMI2), as the wheels do; importing spams then raises an ImportError on older CPUs.
+option('cpu_baseline', type : 'combo', choices : ['none', 'x86-64-v3'], value : 'none',
+       description : 'Instruction set the compiled module requires')

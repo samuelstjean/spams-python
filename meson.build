@@ -18,6 +18,7 @@ dl_dep = cpp_compiler.find_library('dl', required : false)
 python_sources = [
     'spams/__init__.py',
     'spams/spams.py',
+    'spams/_cpu.py',
     'spams/py.typed',
 ]
 
@@ -36,6 +37,7 @@ test_sources = [
   'test/test_linalg.py',
   'test/test_prox.py',
   'test/test_regressions.py',
+  'test/test_cpu.py',
   'test/boat.png',
   'test/lena.png',
 ]
@@ -113,6 +115,26 @@ if not (blas.found() or lapack.found())
   error('Neither BLAS nor LAPACK found. Please install OpenBLAS or another BLAS/LAPACK library.')
 endif
 
+# The instruction set to compile for (meson.options), recorded for the check at
+# import (spams/_cpu.py). -ffp-contract=off: the compiler does not fuse a*b+c
+# into one FMA instruction by itself, so results do not depend on where it does.
+cpu_baseline = get_option('cpu_baseline')
+cpu_args = []
+if cpu_baseline != 'none'
+  if cpp_compiler.get_id() == 'clang-cl'
+    cpu_args = ['/clang:-march=' + cpu_baseline, '/clang:-ffp-contract=off']
+  elif cpp_compiler.get_id() in ['gcc', 'clang']
+    cpu_args = ['-march=' + cpu_baseline, '-ffp-contract=off']
+  else
+    error('cpu_baseline=' + cpu_baseline + ' needs gcc, clang or clang-cl')
+  endif
+endif
+configure_file(input : 'spams/_cpu_baseline.py.in',
+               output : '_cpu_baseline.py',
+               configuration : {'CPU_BASELINE' : cpu_baseline},
+               install : true,
+               install_dir : py.get_install_dir() / 'spams')
+
 py.extension_module('_spams_wrap',
                      [
                       'spams_wrap/bindings.cpp'
@@ -126,7 +148,7 @@ py.extension_module('_spams_wrap',
                      blas,
                      lapack,
                      ],
-                     cpp_args : cpp_compiler.get_supported_arguments('/bigobj'),
+                     cpp_args : cpp_compiler.get_supported_arguments('/bigobj') + cpu_args,
                      link_args : cpp_compiler.get_supported_link_arguments('-Wl,--gc-sections'),
                      gnu_symbol_visibility : 'hidden',
                      limited_api : limited_api ? '3.12' : '',

@@ -11,6 +11,14 @@ on:
     types:
       - published
 
+env:
+  # OpenBLAS version built for the Linux and Windows wheels (before-all in pyproject.toml):
+  # change it here to update it, with the SHA256 of its OpenBLAS-<version>.tar.gz, which
+  # GitHub shows beside the file on the release page (also in the API: "digest").
+  # macOS uses Apple's Accelerate instead.
+  OPENBLAS_VERSION: "0.3.34"
+  OPENBLAS_SHA256: "cd7e129868320cc2d033afa920e31202dfe0b8066a5b66661900ccc0f197dfed"
+
 jobs:
   build_wheels:
     name: Build wheels on ${{ matrix.os }}
@@ -21,15 +29,6 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-15]
     steps:
       - uses: actions/checkout@v7
-
-      - name: Setup Miniconda
-        if: runner.os == 'Windows'
-        uses: conda-incubator/setup-miniconda@v3
-        with:
-          activate-environment: openblas
-          auto-activate-base: false
-          channels: conda-forge
-          conda-remove-defaults: true
 
       - name: Mac os deployment target
         if: runner.os == 'macOS'
