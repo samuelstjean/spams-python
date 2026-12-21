@@ -121,9 +121,11 @@ CXX = "clang-cl"
 # The runner's MSVC STL may demand a newer clang than the LLVM preinstalled
 # beside it (e.g. STL 14.52 wants clang 22, the runner ships clang 20): skip that check.
 CXXFLAGS = "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
-PKG_CONFIG_PATH = "$GITHUB_WORKSPACE\\openblas\\lib\\pkgconfig"
+# cibuildwheel reads these like a shell, where a backslash escapes the next character:
+# each backslash is written \\\\, which TOML makes \\, and cibuildwheel \
+PKG_CONFIG_PATH = "$GITHUB_WORKSPACE\\\\openblas\\\\lib\\\\pkgconfig"
 # where the linker finds libomp.lib
-LIB = "$GITHUB_WORKSPACE\\openblas\\lib;$LIB"
+LIB = "$GITHUB_WORKSPACE\\\\openblas\\\\lib;$LIB"
 
 # Apple silicon only (no Intel Macs). BLAS/LAPACK come from Apple's Accelerate.
 [tool.cibuildwheel.macos]
