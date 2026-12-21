@@ -33,7 +33,11 @@ limited-api = true
 skip = "*-musllinux_*"
 archs = "auto64"
 
-before-test = "pip install pytest"
+# TEMPORARY diagnostic of the fistaTree crash: print the CPU target OpenBLAS picks
+# by default (OPENBLAS_VERBOSE=2), then run the tests on its Haswell kernels, as
+# tested locally without crash. Remove both once understood.
+before-test = """pip install pytest && python -c "import os; os.environ['OPENBLAS_VERBOSE'] = '2'; os.environ.pop('OPENBLAS_CORETYPE', None); import spams" """
+test-environment = { OPENBLAS_VERBOSE = "2", OPENBLAS_CORETYPE = "HASWELL" }
 test-extras = "test"
 test-command = "pytest {package} --verbose"
 
