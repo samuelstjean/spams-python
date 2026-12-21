@@ -101,6 +101,9 @@ before-all = [
   # built, so it can not link. -k 0 builds the other tests anyway; any of them missing
   # then makes ctest fail.
   "(cmake --build openblas-build -- -k 0 || ver >nul)",
+  # the test programs need the DLL beside them (OpenBLAS's CI tests a static library)
+  "copy openblas-build\\lib\\openblas.dll openblas-build\\ctest\\",
+  "copy openblas-build\\lib\\openblas.dll openblas-build\\utest\\",
   'ctest --test-dir openblas-build --output-on-failure -j %NUMBER_OF_PROCESSORS% -E "^openblas_utest$"',
   "cmake --install openblas-build",
   # fails unless OpenBLAS uses LLVM's libomp
