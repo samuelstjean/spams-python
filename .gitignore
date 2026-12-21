@@ -57,3 +57,9 @@ target/
 
 *.png
 *.code-workspace
+
+# OpenBLAS built by the CI
+openblas/
+OpenBLAS-*
+openblas-build/
+openblas.tar.gz
